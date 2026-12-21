@@ -1,0 +1,44 @@
+name: Build gguf-chat.exe (Windows CUDA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Download source
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://muse.ai/files/1393645380497783/2236251667327831/jxfh3j0bg17zllwxo96xwm43/gguf-chat-rust.zip" -OutFile source.zip
+          Expand-Archive source.zip -DestinationPath .
+          Get-ChildItem -Recurse -Depth 2
+
+      - name: Install CUDA Toolkit
+        uses: Jimver/cuda-toolkit@v0.2.36
+        with:
+          cuda: "12.8.1"
+          method: network
+          sub-packages: '["nvcc", "cudart", "cublas", "cublas_dev", "thrust"]'
+
+      - name: Build
+        shell: pwsh
+        working-directory: gguf-chat-rust
+        env:
+          CMAKE_CUDA_ARCHITECTURES: "89-real"
+        run: |
+          cargo build --release
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target\release\gguf-chat.exe dist\
+          Copy-Item "$env:CUDA_PATH\bin\cudart64_*.dll" dist\
+          Copy-Item "$env:CUDA_PATH\bin\cublas64_*.dll" dist\
+          Copy-Item "$env:CUDA_PATH\bin\cublasLt64_*.dll" dist\
+          Get-ChildItem dist
+
+      - name: Upload gguf-chat.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: gguf-chat-windows-cuda
+          path: gguf-chat-rust/dist/
